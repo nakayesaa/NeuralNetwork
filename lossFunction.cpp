@@ -14,8 +14,7 @@ double mseLoss(std::vector<double> Desired, std::vector<double> output){
 }
 
 std::vector<double> mseLossDerivative(std::vector<double> Desired, std::vector<double> Output){
-    std::vector<double> error = vectorSubs(Desired,Output);
-    std::vector<double> ddx = elementWise(error,2.0);
-    return ddx;
+    std::vector<double> error = vectorSubs(Output, Desired);
+    return elementWise(error, 2.0 / Desired.size());
 }
 
