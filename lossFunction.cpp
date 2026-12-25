@@ -1,7 +1,8 @@
+#include <iterator>
 #include <vector>
 #include <math.h>
 #include <cmath>
-#include "helper.cpp"
+#include "helper.h"
 
 double mseLoss(std::vector<double> Desired, std::vector<double> output){
     double sum = 0;

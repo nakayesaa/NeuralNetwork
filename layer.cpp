@@ -1,9 +1,10 @@
 #include <algorithm>
-#include "helper.cpp"
+#include "helper.h"
 #include "activationmethod.cpp"
 
 class Layer{
     public:
+    virtual ~Layer() = default;
     std::vector<double> input;
     std::vector<double> output;
     virtual std::vector<double> forward(const std::vector<double> inputData) = 0;
@@ -17,8 +18,8 @@ class Sigmoid : public Layer{
         output = vectSigmoid(input);
         return output;
     }
-    virtual std::vector<double> backward(const std::vector<double> error, double lr) override{
-        std::vector<double> derivative = ddxVectSigmoid(input);
+    virtual std::vector<double> backward(const std::vector<double> error, double) override{
+        std::vector<double> derivative = ddxVectSigmoid(output);
         std::vector<double> gradientInput;
         for(int i = 0; i<derivative.size();i++){
             gradientInput.push_back(derivative[i] * error[i]);
@@ -34,7 +35,7 @@ class Relu : public Layer{
         output = vectReLU(input);
         return output;
     }
-    virtual std::vector<double> backward(const std::vector<double> error, double lr)override{
+    virtual std::vector<double> backward(const std::vector<double> error, double)override{
         std::vector<double> derivative = ddxVectReLU(input);
         std::vector<double> gradInput;
         for(int i = 0; i<derivative.size();i++){
@@ -51,11 +52,9 @@ class Linear : public Layer{
     std::vector<std::vector<double>> weight;
     std::vector<double> bias;
 
-    Linear(int inputNumber, int ouputNumber){
-        inputNeuron = inputNumber;
-        outputNeuron = outputNeuron;
-        weight = assingWeight(ouputNumber, inputNumber);
-    }
+    Linear(int inputNumber, int outputNumber)
+        : inputNeuron(inputNumber), outputNeuron(outputNumber),
+          weight(assingWeight(outputNumber, inputNumber)), bias(outputNumber, 0.0) {}
     std::vector<double> forward(const std::vector<double> inputData) override{
         input = inputData;
         output.clear();
@@ -78,8 +77,8 @@ class Linear : public Layer{
         }
         for(int i = 0; i<error.size();i++){
             std::vector<double> row;
-            for(int j = 0; j<input.size();i++){
-                row.push_back(error[j] * input[i]);
+            for(int j = 0; j<input.size();j++){
+                row.push_back(error[i] * input[j]);
             }
             weightError.push_back(row);
         }
