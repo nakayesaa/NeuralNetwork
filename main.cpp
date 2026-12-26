@@ -51,47 +51,100 @@ int runXor() {
     return evaluate(network, test, "Test") == test.inputs.size() ? 0 : 1;
 }
 
-int runMnist(const std::filesystem::path& directory, int epochs) {
-    const auto train = loadMnist(directory, "train");
-    const auto test = loadMnist(directory, "t10k");
-    std::cout << "Loaded " << train.images.size() << " training images and "
-              << test.images.size() << " test images" << std::endl;
-
-    constexpr int hidden = 64;
-    constexpr double learningRate = 0.01;
-    NeuralNetwork network;
-    network.add(std::make_unique<Linear>(
-        MnistDataset::pixelCount, hidden, std::sqrt(6.0 / MnistDataset::pixelCount)));
-    network.add(std::make_unique<Relu>());
-    network.add(std::make_unique<Linear>(
-        hidden, MnistDataset::classCount, std::sqrt(6.0 / (hidden + MnistDataset::classCount))));
-
-    std::mt19937 rng(42);
-    std::vector<std::size_t> order(train.images.size());
-    std::iota(order.begin(), order.end(), 0);
+std::size_t countMnistCorrect(NeuralNetwork& network, const MnistDataset& data,
+                              const std::vector<std::size_t>& indices) {
     std::vector<double> input;
-    for (int epoch = 0; epoch < epochs; ++epoch) {
-        std::shuffle(order.begin(), order.end(), rng);
-        double loss = 0.0;
-        for (auto index : order) {
-            train.normalize(index, input);
-            auto logits = network.runs(input);
-            loss += softmaxCrossEntropy(logits, train.labels[index]);
-            network.backwardPropagation(logits, learningRate);
-        }
-        std::cout << "Epoch " << epoch + 1 << "/" << epochs
-                  << " - Loss: " << loss / order.size() << std::endl;
-    }
-
     std::size_t correct = 0;
-    for (std::size_t index = 0; index < test.images.size(); ++index) {
-        test.normalize(index, input);
+    for (auto index : indices) {
+        data.normalize(index, input);
         const auto logits = network.runs(input);
         const auto prediction = std::max_element(logits.begin(), logits.end()) - logits.begin();
-        correct += prediction == test.labels[index];
+        correct += prediction == data.labels[index];
     }
-    std::cout << "Test accuracy: " << correct << "/" << test.images.size()
-              << " (" << 100.0 * correct / test.images.size() << "%)\n";
+    return correct;
+}
+
+struct MnistResult {
+    NeuralNetwork model;
+    int hidden = 0;
+    int epoch = 0;
+    std::size_t correct = 0;
+};
+
+MnistResult trainMnist(const MnistDataset& data, std::vector<std::size_t> order,
+                       const std::vector<std::size_t>& validation, int hidden, int epochs) {
+    constexpr double learningRate = 0.01;
+    std::mt19937 weightRng(42);
+    std::mt19937 shuffleRng(42);
+    auto first = std::make_unique<Linear>(
+        MnistDataset::pixelCount, hidden, std::sqrt(6.0 / MnistDataset::pixelCount), &weightRng);
+    auto last = std::make_unique<Linear>(
+        hidden, MnistDataset::classCount, std::sqrt(6.0 / (hidden + MnistDataset::classCount)), &weightRng);
+    const auto& firstLayer = *first;
+    const auto& lastLayer = *last;
+    NeuralNetwork network;
+    network.add(std::move(first));
+    network.add(std::make_unique<Relu>());
+    network.add(std::move(last));
+
+    MnistResult best;
+    best.hidden = hidden;
+    std::vector<double> input;
+    for (int epoch = 0; epoch < epochs; ++epoch) {
+        std::shuffle(order.begin(), order.end(), shuffleRng);
+        double loss = 0.0;
+        for (auto index : order) {
+            data.normalize(index, input);
+            auto logits = network.runs(input);
+            loss += softmaxCrossEntropy(logits, data.labels[index]);
+            network.backwardPropagation(logits, learningRate);
+        }
+        const auto correct = countMnistCorrect(network, data, validation);
+        std::cout << "Hidden " << hidden << ", epoch " << epoch + 1 << "/" << epochs
+                  << ", training loss " << loss / order.size()
+                  << ", validation " << correct << "/" << validation.size() << std::endl;
+        if (epoch == 0 || correct > best.correct) {
+            best.epoch = epoch + 1;
+            best.correct = correct;
+            best.model = NeuralNetwork{};
+            best.model.add(std::make_unique<Linear>(firstLayer));
+            best.model.add(std::make_unique<Relu>());
+            best.model.add(std::make_unique<Linear>(lastLayer));
+        }
+    }
+    return best;
+}
+
+int runMnist(const std::filesystem::path& directory, int epochs) {
+    const auto train = loadMnist(directory, "train");
+    constexpr std::size_t validationSize = 5000;
+    if (train.images.size() <= validationSize) {
+        throw std::runtime_error("MNIST needs more than 5000 training images for the validation split");
+    }
+    std::vector<std::size_t> training(train.images.size());
+    std::iota(training.begin(), training.end(), 0);
+    std::mt19937 splitRng(42);
+    std::shuffle(training.begin(), training.end(), splitRng);
+    const std::vector<std::size_t> validation(training.end() - validationSize, training.end());
+    training.resize(training.size() - validationSize);
+    std::cout << "Training images: " << training.size()
+              << ", validation images: " << validation.size() << std::endl;
+
+    auto narrow = trainMnist(train, training, validation, 64, epochs);
+    auto wide = trainMnist(train, training, validation, 128, epochs);
+    for (const auto* result : {&narrow, &wide}) {
+        std::cout << "Hidden " << result->hidden << ", best epoch " << result->epoch
+                  << ", validation accuracy " << 100.0 * result->correct / validation.size()
+                  << "%\n";
+    }
+    auto& best = wide.correct > narrow.correct ? wide : narrow;
+    const auto test = loadMnist(directory, "t10k");
+    std::vector<std::size_t> testIndices(test.images.size());
+    std::iota(testIndices.begin(), testIndices.end(), 0);
+    const auto correct = countMnistCorrect(best.model, test, testIndices);
+    std::cout << "Selected " << best.hidden << " hidden neurons at epoch " << best.epoch
+              << ", test accuracy " << correct << "/" << testIndices.size()
+              << " (" << 100.0 * correct / testIndices.size() << "%)\n";
     return 0;
 }
 
@@ -102,7 +155,7 @@ int main(int argc, char* argv[]) {
         if (std::string(argv[1]) != "mnist" || argc > 4) {
             throw std::invalid_argument("Usage: neural-network [mnist [directory [epochs]]]");
         }
-        int epochs = 5;
+        int epochs = 15;
         if (argc == 4) {
             const std::string value = argv[3];
             std::size_t parsed = 0;
