@@ -64,30 +64,14 @@ class Linear : public Layer{
         return output;
     }
     std::vector<double> backward(const std::vector<double> error, double lr) override{
-        std::vector<double> inputError;
-        std::vector<std::vector<double>> weightError;
-        std::vector<double> biasError;
-        std::vector<std::vector<double>> weightTranspose;
-
-        weightTranspose = matrixTranspose(weight);
-        biasError = error;
-
-        for(int i = 0; i<weightTranspose.size();i++){
-            inputError.push_back(dotProduct(weightTranspose[i],error));
-        }
-        for(int i = 0; i<error.size();i++){
-            std::vector<double> row;
-            for(int j = 0; j<input.size();j++){
-                row.push_back(error[i] * input[j]);
+        std::vector<double> inputError(inputNeuron, 0.0);
+        for (int i = 0; i < outputNeuron; ++i) {
+            const double step = lr * error[i];
+            for (int j = 0; j < inputNeuron; ++j) {
+                inputError[j] += weight[i][j] * error[i];
+                weight[i][j] -= step * input[j];
             }
-            weightError.push_back(row);
-        }
-
-        std::vector<double> newBias = elementWise(biasError, lr);
-        bias = vectorSubs(bias,newBias);
-        for(int i = 0; i<weightError.size();i++){
-            std::vector<double> newWeight = elementWise(weightError[i],lr);
-            weight[i] = vectorSubs(weight[i], newWeight);
+            bias[i] -= step;
         }
         return inputError;
     }
