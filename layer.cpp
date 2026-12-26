@@ -52,9 +52,12 @@ class Linear : public Layer{
     std::vector<std::vector<double>> weight;
     std::vector<double> bias;
 
-    Linear(int inputNumber, int outputNumber, double weightScale = 1.0)
+    Linear(int inputNumber, int outputNumber, double weightScale = 1.0,
+           std::mt19937* rng = nullptr)
         : inputNeuron(inputNumber), outputNeuron(outputNumber),
-          weight(assingWeight(outputNumber, inputNumber)), bias(outputNumber, 0.0) {
+          weight(rng ? assingWeight(outputNumber, inputNumber, *rng)
+                     : assingWeight(outputNumber, inputNumber)),
+          bias(outputNumber, 0.0) {
         for (auto& row : weight) {
             for (auto& value : row) {
                 value *= weightScale;

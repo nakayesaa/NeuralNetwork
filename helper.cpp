@@ -1,6 +1,7 @@
 #include <chrono>
 #include <random>
 #include <vector>
+#include "helper.h"
 
 double dotProduct(const std::vector<double> &v1,
                   const std::vector<double> &v2) {
@@ -45,12 +46,16 @@ std::vector<std::vector<double>> assingWeight(int r, int c) {
   std::random_device randNum;
   std::mt19937 gen(randNum() ^
                    std::chrono::system_clock::now().time_since_epoch().count());
+  return assingWeight(r, c, gen);
+}
+
+std::vector<std::vector<double>> assingWeight(int r, int c, std::mt19937& rng) {
   std::uniform_real_distribution distNum(-1.0, 1.0);
 
   std::vector<std::vector<double>> weight(r, std::vector<double>(c));
   for (int i = 0; i < r; i++) {
     for (int j = 0; j < c; j++) {
-      weight[i][j] = distNum(gen);
+      weight[i][j] = distNum(rng);
     }
   }
   return weight;
